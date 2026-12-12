@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Tuner</title>
+<meta name="claude:search" content="Máy lấy dây đàn (tuner) chạy trên trình duyệt. Bấm bắt đầu, cho phép micro, gảy một nốt để xem tên nốt, tần số và độ lệch tính bằng cent. Có thể chỉnh tần số chuẩn A4. Có chế độ guitar, bass và violin hiển thị các dây chuẩn, cùng chế độ tự do cho mọi nốt. Dùng được trên iPhone Safari.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{
+  --bg:#f3f1ec; --panel:#e6e3da; --ink:#1d2320; --mute:#6c746f;
+  --ok:#1f8f4e; --warn:#c77a12; --bad:#c23b2e; --tick:#9aa29c;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#101513; --panel:#1b231f; --ink:#e9efe9; --mute:#8a958e;
+    --ok:#47d17f; --warn:#e8a43a; --bad:#ef6a5c; --tick:#4a554f;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#101513; --panel:#1b231f; --ink:#e9efe9; --mute:#8a958e;
+  --ok:#47d17f; --warn:#e8a43a; --bad:#ef6a5c; --tick:#4a554f;
+}
+html{scroll-padding-top:env(safe-area-inset-top,0px);height:100%}
+body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+  font-family:ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{min-height:100%;max-width:480px;margin:0 auto;padding:20px;box-sizing:border-box;
+  display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:20px}
+h1{font-size:1.1rem;font-weight:600;margin:0;color:var(--mute)}
+.note{display:flex;align-items:baseline;justify-content:center;gap:6px;line-height:1;transition:color .15s}
+#name{font-size:min(36vw,9.5rem);font-weight:700;letter-spacing:-.03em}
+#oct{font-size:2rem;font-weight:600;color:var(--mute)}
+#hz{font-size:1.2rem;color:var(--mute);font-variant-numeric:tabular-nums;margin-top:8px;text-align:center}
+.gauge{position:relative;width:100%;height:90px;background:var(--panel);border-radius:16px;overflow:hidden}
+.tick{position:absolute;top:50%;transform:translate(-50%,-50%);width:2px;height:30px;background:var(--tick)}
+.tick.c{width:4px;height:60px;background:var(--ok)}
+#needle{position:absolute;top:10px;bottom:10px;left:50%;width:8px;margin-left:-4px;border-radius:4px;
+  background:var(--mute);transition:left .12s ease-out,background .15s}
+#status{font-size:1.25rem;font-weight:600;min-height:1.5em;text-align:center}
+.controls{display:flex;flex-direction:column;gap:14px;width:100%;align-items:center}
+button{font:inherit;font-weight:600;font-size:1.15rem;border:0;border-radius:14px;padding:16px 28px;
+  background:var(--ink);color:var(--bg);width:100%;cursor:pointer}
+button:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+.ref{display:flex;align-items:center;gap:14px;color:var(--mute)}
+.ref button{width:44px;height:44px;padding:0;border-radius:12px;background:var(--panel);color:var(--ink);font-size:1.4rem}
+#a4{min-width:7.5em;text-align:center;color:var(--ink);font-variant-numeric:tabular-nums}
+.tabs{display:flex;gap:6px;width:100%;background:var(--panel);padding:4px;border-radius:14px;box-sizing:border-box}
+.tab{flex:1;width:auto;padding:10px 4px;font-size:1rem;border-radius:10px;background:transparent;color:var(--mute)}
+.tab[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.strings{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.str{min-width:3.2em;text-align:center;padding:8px 10px;border-radius:10px;border:2px solid var(--tick);color:var(--mute);font-weight:600;font-variant-numeric:tabular-nums;transition:background .15s,color .15s}
+.str.on{background:var(--ok);border-color:var(--ok);color:var(--bg)}
+#msg{color:var(--bad);text-align:center;font-size:.95rem;min-height:1.2em;margin:0}
+</style>
+</head>
+<body>
+<main>
+  <h1>Tuner</h1>
+  <div class="tabs" role="group" aria-label="Nhạc cụ"><button class="tab" data-i="guitar" aria-pressed="true">Guitar</button><button class="tab" data-i="bass" aria-pressed="false">Bass</button><button class="tab" data-i="violin" aria-pressed="false">Violin</button><button class="tab" data-i="free" aria-pressed="false">Tự do</button></div>
+  <section aria-live="polite" style="width:100%">
+    <div class="note" id="noteWrap"><span id="name">–</span><span id="oct"></span></div>
+    <div id="hz">Bấm Bắt đầu rồi gảy một nốt</div>
+  </section>
+  <div style="width:100%;display:flex;flex-direction:column;gap:14px">
+    <div class="strings" id="strings"></div>
+    <div class="gauge" id="gauge"><div id="needle"></div></div>
+    <div id="status"></div>
+  </div>
+  <div class="controls">
+    <p id="msg"></p>
+    <div class="ref">
+      <button id="minus" aria-label="Giảm A4">−</button>
+      <span id="a4">A4 = 440 Hz</span>
+      <button id="plus" aria-label="Tăng A4">+</button>
+    </div>
+    <button id="go">Bắt đầu</button>
+  </div>
+</main>
+<script>
+(function(){
+  var $=function(i){return document.getElementById(i)};
+  var names=["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"];
+  var a4=440, ctx=null, analyser=null, buf=null, stream=null, running=false, raf=0, lastT=0, lastF=0, miss=0;
+
+  // tick marks every 10 cents
+  var g=$("gauge");
+  for(var i=-5;i<=5;i++){
+    var t=document.createElement("div");
+    t.className="tick"+(i===0?" c":"");
+    t.style.left=(50+i*10)+"%";
+    g.insertBefore(t,$("needle"));
+  }
+
+  var INST={guitar:[40,45,50,55,59,64],bass:[28,33,38,43],violin:[55,62,69,76]};
+  var inst="guitar";
+  function nm(m){return names[((m%12)+12)%12]+(Math.floor(m/12)-1)}
+  function build(){
+    var box=$("strings"); box.innerHTML="";
+    if(inst==="free"){box.style.display="none";return}
+    box.style.display="flex";
+    INST[inst].forEach(function(m){var s=document.createElement("span");s.className="str";s.dataset.m=m;s.textContent=nm(m);box.appendChild(s)});
+  }
+  function mark(m){
+    var els=$("strings").children;
+    for(var i=0;i<els.length;i++)els[i].classList.toggle("on",m!==null&&+els[i].dataset.m===m);
+  }
+  var tabs=document.querySelectorAll(".tab");
+  tabs.forEach(function(b){b.onclick=function(){
+    inst=b.dataset.i;
+    tabs.forEach(function(x){x.setAttribute("aria-pressed",x===b?"true":"false")});
+    build(); lastF=0; miss=99; if(running)idle();
+  }});
+  build();
+
+  function yin(x,sr){
+    var half=x.length>>1, d=new Float32Array(half), c=new Float32Array(half);
+    var minT=Math.max(2,Math.floor(sr/1200)), maxT=Math.min(half-2,Math.floor(sr/35));
+    var run=0;
+    for(var tau=1;tau<=maxT+1;tau++){
+      var s=0;
+      for(var i=0;i<half;i++){var v=x[i]-x[i+tau];s+=v*v}
+      d[tau]=s; run+=s; c[tau]=run>0?s*tau/run:1;
+    }
+    for(var t=minT;t<maxT;t++){
+      if(c[t]<0.15){
+        while(t+1<maxT&&c[t+1]<c[t])t++;
+        var a=c[t-1],b=c[t],e=c[t+1],den=a-2*b+e;
+        var sh=den!==0?0.5*(a-e)/den:0;
+        return sr/(t+sh);
+      }
+    }
+    return null;
+  }
+
+  function show(f){
+    var midi=69+12*Math.log2(f/a4), n=Math.round(midi), cents=(midi-n)*100;
+    if(inst!=="free"){
+      var best=n, bd=1e9;
+      INST[inst].forEach(function(m){var dd=Math.abs(m-midi);if(dd<bd){bd=dd;best=m}});
+      n=best; cents=(midi-n)*100; mark(n);
+    }
+    var idx=((n%12)+12)%12, oct=Math.floor(n/12)-1, ac=Math.abs(cents);
+    var col=ac<5?"var(--ok)":(ac<20?"var(--warn)":"var(--bad)");
+    $("name").textContent=names[idx]; $("oct").textContent=oct;
+    $("hz").textContent=f.toFixed(1)+" Hz  ·  "+(cents>=0?"+":"−")+ac.toFixed(0)+" cent";
+    $("noteWrap").style.color=col; $("status").style.color=col;
+    var cl=Math.max(-50,Math.min(50,cents));
+    $("needle").style.left=(50+cl)+"%"; $("needle").style.background=col;
+    $("status").textContent=ac<5?"Đúng tông ✓":(cents<0?"Thấp – vặn căng lên":"Cao – vặn chùng xuống");
+  }
+  function idle(){
+    mark(null);
+    $("noteWrap").style.color="var(--mute)"; $("status").textContent="";
+    $("needle").style.background="var(--mute)"; $("needle").style.left="50%";
+    $("hz").textContent="Hãy gảy một nốt…";
+  }
+
+  function loop(ts){
+    if(!running)return;
+    raf=requestAnimationFrame(loop);
+    if(ts-lastT<50)return; lastT=ts;
+    analyser.getFloatTimeDomainData(buf);
+    var r=0; for(var i=0;i<buf.length;i++)r+=buf[i]*buf[i];
+    r=Math.sqrt(r/buf.length);
+    var f=r>0.01?yin(buf,ctx.sampleRate):null;
+    if(f){
+      if(lastF&&Math.abs(f-lastF)/lastF<0.03)f=lastF*0.6+f*0.4;
+      lastF=f; miss=0; show(f);
+    }else if(++miss>8){lastF=0; idle();}
+  }
+
+  async function start(){
+    $("msg").textContent="";
+    try{
+      stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+      ctx=new (window.AudioContext||window.webkitAudioContext)();
+      await ctx.resume();
+      analyser=ctx.createAnalyser(); analyser.fftSize=8192;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+      buf=new Float32Array(analyser.fftSize);
+      running=true; $("go").textContent="Dừng"; idle(); raf=requestAnimationFrame(loop);
+    }catch(e){
+      $("msg").textContent="Không mở được micro. Hãy cho phép micro cho Safari, và mở liên kết này trực tiếp trong Safari (không mở trong khung xem trước).";
+    }
+  }
+  function stop(){
+    running=false; cancelAnimationFrame(raf);
+    if(stream)stream.getTracks().forEach(function(t){t.stop()});
+    if(ctx)ctx.close();
+    $("go").textContent="Bắt đầu"; $("name").textContent="–"; $("oct").textContent="";
+    $("hz").textContent="Bấm Bắt đầu rồi gảy một nốt"; idle(); $("hz").textContent="Bấm Bắt đầu rồi gảy một nốt";
+  }
+  $("go").onclick=function(){running?stop():start()};
+  function setA4(v){a4=Math.max(415,Math.min(466,v));$("a4").textContent="A4 = "+a4+" Hz"}
+  $("minus").onclick=function(){setA4(a4-1)};
+  $("plus").onclick=function(){setA4(a4+1)};
+})();
+</script>
+</body>
+</html>
